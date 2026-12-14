@@ -166,19 +166,29 @@ jobs:
         run: |
           $dest = "$env:GITHUB_WORKSPACE\native-libs"
           New-Item -ItemType Directory -Force -Path $dest | Out-Null
-          $libs = Get-ChildItem -Path "target\debug\build\whisper-rs-sys-*\out" -Recurse -Include *.a -ErrorAction SilentlyContinue |
-              Where-Object { $_.FullName -notmatch '\\whisper\.cpp\\' }
+          # Works for both layouts: build\whisper-rs-sys-<hash>\out and build\whisper-rs-sys\<hash>\out
+          $libs = Get-ChildItem -Path "target\debug\build" -Recurse -Include *.a -ErrorAction SilentlyContinue |
+              Where-Object {
+                  $_.FullName -match 'whisper-rs-sys' -and
+                  $_.FullName -notmatch '\\whisper\.cpp\\'
+              }
+
+          Write-Host "=== all .a files under target\debug\build ==="
+          Get-ChildItem -Path "target\debug\build" -Recurse -Include *.a -ErrorAction SilentlyContinue |
+              ForEach-Object { Write-Host $_.FullName }
+
           foreach ($l in $libs) {
               $name = $l.Name
               if (-not $name.StartsWith("lib")) { $name = "lib$name" }
               Write-Host "Found: $($l.FullName) -> $name"
               Copy-Item $l.FullName -Destination (Join-Path $dest $name) -Force
           }
+
           Write-Host "=== native-libs contents ==="
           Get-ChildItem $dest | ForEach-Object { $_.Name }
           foreach ($required in "libwhisper.a","libggml.a","libggml-base.a","libggml-cpu.a") {
               if (-not (Test-Path (Join-Path $dest $required))) {
-                  Write-Error "Missing $required - CMake did not produce it."
+                  Write-Error "Missing $required"
                   exit 1
               }
           }
